@@ -1,0 +1,1396 @@
+openapi: 3.0.3
+info:
+  title: 电池包智能识别与入库报告系统 Demo API
+  version: 0.1.0
+  description: |
+    Demo 接口基线。机器人接口覆盖任务创建、照片上传、完成上传、状态查询、结果查询、取消和心跳；
+    网页接口覆盖登录、任务、复核和报告主流程。所有时间采用带时区的 ISO 8601 字符串。
+servers:
+  - url: /api/v1
+tags:
+  - name: Auth
+  - name: Robot
+  - name: Task
+  - name: Review
+  - name: Report
+  - name: Exception
+  - name: Config
+  - name: Audit
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 用户登录
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponseEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 获取当前用户
+      responses:
+        '200':
+          description: 当前用户信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 退出登录
+      responses:
+        '200':
+          description: 退出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: 修改本人密码（P1）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword:
+                  type: string
+                  format: password
+                newPassword:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+  /robot/tasks:
+    post:
+      tags: [Robot]
+      summary: 机器人创建入库识别任务
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RobotTaskCreateRequest'
+      responses:
+        '201':
+          description: 创建成功；重复请求返回原任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RobotTaskCreateResponseEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /robot/tasks/{taskId}/images:
+    post:
+      tags: [Robot]
+      summary: 上传一张照片或一个补拍版本
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageUploadRequest'
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: 文件接收成功，不代表完整任务已验收
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageUploadResponseEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /robot/tasks/{taskId}/actions/complete-upload:
+    post:
+      tags: [Robot]
+      summary: 提交本轮照片完成清单
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteUploadRequest'
+      responses:
+        '200':
+          description: 返回照片通过或补拍要求
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompleteUploadResponseEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /robot/tasks/{taskId}/status:
+    get:
+      tags: [Robot]
+      summary: 查询任务状态
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 当前状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStatusResponseEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /robot/tasks/{taskId}/result:
+    get:
+      tags: [Robot]
+      summary: 查询识别和报告结果
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 当前结果；未完成时 report 为 null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResultResponseEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /robot/tasks/{taskId}/actions/cancel:
+    post:
+      tags: [Robot]
+      summary: 机器人取消任务
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /robot/heartbeat:
+    post:
+      tags: [Robot]
+      summary: 机器人心跳
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatRequest'
+      responses:
+        '200':
+          description: 心跳接收成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+  /robot/config:
+    get:
+      tags: [Robot]
+      summary: 获取机器人采集配置
+      parameters:
+        - name: robotCode
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 采集配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '403':
+          $ref: '#/components/responses/Error'
+  /dashboard/summary:
+    get:
+      tags: [Task]
+      summary: 获取工作台统计及最近任务
+      description: >
+        返回 todayTasks/needRetake/waitingReview/openExceptions/issuedToday 统计、
+        statusDistribution（全部任务按 11 态状态码计数）、recentTasks、robots。
+      responses:
+        '200':
+          description: 工作台数据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+  /tasks:
+    get:
+      tags: [Task]
+      summary: 查询任务列表
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: packCode
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          description: 系统任务号或机器人任务号
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 分页任务列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+    post:
+      tags: [Task]
+      summary: 人工创建任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stationCode]
+              properties:
+                stationCode:
+                  type: string
+                remark:
+                  type: string
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '403':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}:
+    get:
+      tags: [Task]
+      summary: 查询任务详情
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 任务详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/cancel:
+    post:
+      tags: [Task]
+      summary: 人工取消任务
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+      responses:
+        '200':
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/retake:
+    post:
+      tags: [Task]
+      summary: 人工退回补拍
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shotCodes, reasons]
+              properties:
+                shotCodes:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/ShotCode'
+                reasons:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                comment:
+                  type: string
+      responses:
+        '200':
+          description: 已退回补拍
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/retry:
+    post:
+      tags: [Task]
+      summary: 重试失败阶段
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 已接受重试
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/images:
+    get:
+      tags: [Task]
+      summary: 查询当前及历史照片
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 照片列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+    post:
+      tags: [Task]
+      summary: 人工上传或补拍照片
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageUploadRequest'
+      responses:
+        '200':
+          description: 文件接收成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageUploadResponseEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/complete-upload:
+    post:
+      tags: [Task]
+      summary: 人工确认本轮上传完成
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteUploadRequest'
+      responses:
+        '200':
+          description: 照片核验结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompleteUploadResponseEnvelope'
+  /tasks/{taskId}/ocr/latest:
+    get:
+      tags: [Review]
+      summary: 查询最新 OCR 批次
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: OCR 批次及原始文本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/nameplate-fields:
+    get:
+      tags: [Review]
+      summary: 查询铭牌字段及确认值
+      description: >
+        返回 fields 列表、duplicatePackCode 重复预警、packCodeParsed 国标编码解析结果
+        （GB/T 34014-2017，24 位基本结构；编码结构不符时为 null）。
+        packCodeParsed 结构：{ manufacturerCode(X1-X3 厂商), productType/productTypeName
+        (X4：P=电池包/M=模块/C=单体), batteryTypeCode/batteryTypeName(X5 表3),
+        specCode(X6-X7 规格), traceCode(X8-X14 追溯信息),
+        productionDate(X15-X17 解码为 YYYY-MM-DD，无法解码为 null), serialNo(X18-X24) }。
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 字段列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+  /tasks/{taskId}/change-logs:
+    get:
+      tags: [Review]
+      summary: 查询字段修改记录
+      description: >
+        返回该任务全部确认值修改留痕（field_change_log，需求 §10.8），
+        按时间倒序。用于按编码追溯场景（AC-FLOW-08）查看人工修改历史。
+        items 元素结构：{ fieldCode, oldValue, newValue, modifyReason,
+        modifiedBy, createdAt }。
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: 修改记录列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+  /tasks/{taskId}/review:
+    put:
+      tags: [Review]
+      summary: 暂存复核内容
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewSubmitRequest'
+      responses:
+        '200':
+          description: 暂存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '422':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/reprocess-ocr:
+    post:
+      tags: [Review]
+      summary: 重新执行 OCR
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '202':
+          description: 已接受异步识别
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/actions/confirm-review:
+    post:
+      tags: [Review]
+      summary: 确认复核并生成草稿报告
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewSubmitRequest'
+      responses:
+        '200':
+          description: 复核完成并生成草稿
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmReviewResponseEnvelope'
+        '422':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /tasks/{taskId}/report/generate:
+    post:
+      tags: [Report]
+      summary: 根据最新确认数据重新生成草稿报告
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 草稿生成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /reports:
+    get:
+      tags: [Report]
+      summary: 查询报告列表
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: packCode
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, ISSUED, VOID]
+      responses:
+        '200':
+          description: 分页报告列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+  /reports/{reportId}:
+    get:
+      tags: [Report]
+      summary: 查询报告元数据及快照
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: 报告详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /reports/{reportId}/file:
+    get:
+      tags: [Report]
+      summary: 预览或下载 PDF
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: PDF 文件
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /reports/{reportId}/actions/issue:
+    post:
+      tags: [Report]
+      summary: 签发草稿报告
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment:
+                  type: string
+      responses:
+        '200':
+          description: 签发成功；重复请求返回原报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /reports/{reportId}/actions/reject:
+    post:
+      tags: [Report]
+      summary: 审核退回
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetStatus, reason]
+              properties:
+                targetStatus:
+                  type: string
+                  enum: [WAITING_REVIEW, NEED_RETAKE]
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 退回成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /reports/{reportId}/actions/void:
+    post:
+      tags: [Report]
+      summary: 作废报告（P1）
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: 作废成功，原文件保留
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /reports/{reportId}/actions/revise:
+    post:
+      tags: [Report]
+      summary: 创建报告修订版（P1）
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: 修订版草稿已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /exceptions:
+    get:
+      tags: [Exception]
+      summary: 查询异常列表
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, PROCESSING, RESOLVED, CLOSED]
+        - name: taskId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 分页异常列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+  /exceptions/{exceptionId}/actions/claim:
+    post:
+      tags: [Exception]
+      summary: 认领异常
+      parameters:
+        - $ref: '#/components/parameters/ExceptionId'
+      responses:
+        '200':
+          description: 认领成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /exceptions/{exceptionId}/actions/close:
+    post:
+      tags: [Exception]
+      summary: 关闭异常
+      parameters:
+        - $ref: '#/components/parameters/ExceptionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution:
+                  type: string
+      responses:
+        '200':
+          description: 关闭成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /audit-logs:
+    get:
+      tags: [Audit]
+      summary: 查询审计日志（P1）
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: requestId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 分页审计日志
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '403':
+          $ref: '#/components/responses/Error'
+  /settings/robots:
+    get:
+      tags: [Config]
+      summary: 查询机器人配置及状态
+      responses:
+        '200':
+          description: 机器人列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+    post:
+      tags: [Config]
+      summary: 新增机器人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [robotCode, name, stationCode]
+              properties:
+                robotCode:
+                  type: string
+                name:
+                  type: string
+                stationCode:
+                  type: string
+      responses:
+        '201':
+          description: 创建成功，设备明文凭证仅本次返回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+  /settings/robots/{robotId}/actions/rotate-token:
+    post:
+      tags: [Config]
+      summary: 轮换机器人凭证
+      parameters:
+        - name: robotId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 新凭证仅本次返回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /settings/system:
+    get:
+      tags: [Config]
+      summary: 获取系统参数（P1）
+      responses:
+        '200':
+          description: 系统参数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+    put:
+      tags: [Config]
+      summary: 修改系统参数（P1）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '422':
+          $ref: '#/components/responses/Error'
+  /images/{imageId}/file:
+    get:
+      tags: [Task]
+      summary: 授权读取照片
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: variant
+          in: query
+          schema:
+            type: string
+            enum: [original, thumbnail]
+            default: thumbnail
+      responses:
+        '200':
+          description: 图片文件
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: string
+    ExceptionId:
+      name: exceptionId
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    Error:
+      description: 错误响应，具体 code 见需求文档错误码表
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    TaskStatus:
+      type: string
+      enum:
+        - CAPTURING
+        - UPLOADING
+        - NEED_RETAKE
+        - IMAGES_ACCEPTED
+        - PROCESSING
+        - WAITING_REVIEW
+        - MANUAL_PROCESSING
+        - READY_TO_ISSUE
+        - REPORT_ISSUED
+        - FAILED
+        - CANCELLED
+    ShotCode:
+      type: string
+      enum: [TOP, BOTTOM, FRONT, REAR, LEFT, RIGHT, NAMEPLATE]
+    ErrorEnvelope:
+      type: object
+      required: [code, message, retryable, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        retryable:
+          type: boolean
+        details:
+          type: object
+          additionalProperties: true
+        requestId:
+          type: string
+    DataEnvelope:
+      type: object
+      required: [code, message, data, requestId]
+      properties:
+        code:
+          type: string
+          example: OK
+        message:
+          type: string
+          example: success
+        data:
+          type: object
+          additionalProperties: true
+        requestId:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    LoginResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                accessToken:
+                  type: string
+                tokenType:
+                  type: string
+                  example: Bearer
+                expiresIn:
+                  type: integer
+                user:
+                  type: object
+                  additionalProperties: true
+    RobotTaskCreateRequest:
+      type: object
+      required: [robotTaskNo, robotCode, stationCode, startedAt, interfaceVersion]
+      properties:
+        robotTaskNo:
+          type: string
+        robotCode:
+          type: string
+        stationCode:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        interfaceVersion:
+          type: string
+        requiredShots:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShotCode'
+    RobotTaskCreateResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                robotTaskNo:
+                  type: string
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+                captureRound:
+                  type: integer
+                maxRetakeRounds:
+                  type: integer
+                receivedAt:
+                  type: string
+                  format: date-time
+    ImageUploadRequest:
+      type: object
+      required: [file, shotCode, captureRound, attemptNo, sha256, fileSize]
+      properties:
+        file:
+          type: string
+          format: binary
+        shotCode:
+          $ref: '#/components/schemas/ShotCode'
+        captureRound:
+          type: integer
+          minimum: 1
+        attemptNo:
+          type: integer
+          minimum: 1
+        capturedAt:
+          type: string
+          format: date-time
+        cameraCode:
+          type: string
+        sha256:
+          type: string
+          pattern: '^[A-Fa-f0-9]{64}$'
+        fileSize:
+          type: integer
+          minimum: 1
+    ImageUploadResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                imageId:
+                  type: string
+                taskId:
+                  type: string
+                shotCode:
+                  $ref: '#/components/schemas/ShotCode'
+                captureRound:
+                  type: integer
+                attemptNo:
+                  type: integer
+                receiveStatus:
+                  type: string
+                checksumValid:
+                  type: boolean
+                duplicated:
+                  type: boolean
+    UploadImageItem:
+      type: object
+      required: [imageId, shotCode, attemptNo, sha256]
+      properties:
+        imageId:
+          type: string
+        shotCode:
+          $ref: '#/components/schemas/ShotCode'
+        attemptNo:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+    CompleteUploadRequest:
+      type: object
+      required: [captureRound, images]
+      properties:
+        captureRound:
+          type: integer
+          minimum: 1
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadImageItem'
+    RetakeShot:
+      type: object
+      properties:
+        shotCode:
+          $ref: '#/components/schemas/ShotCode'
+        reasons:
+          type: array
+          items:
+            type: string
+    CompleteUploadResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+                captureFinished:
+                  type: boolean
+                imagesAccepted:
+                  type: boolean
+                acceptedImageIds:
+                  type: array
+                  items:
+                    type: string
+                missingShots:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ShotCode'
+                retakeShots:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RetakeShot'
+                nextCaptureRound:
+                  type: integer
+                maxRetakeRounds:
+                  type: integer
+    TaskStatusResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                robotTaskNo:
+                  type: string
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+                captureRound:
+                  type: integer
+                imagesAccepted:
+                  type: boolean
+                captureFinished:
+                  type: boolean
+                reportIssued:
+                  type: boolean
+                missingShots:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ShotCode'
+                retakeShots:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RetakeShot'
+                lastError:
+                  nullable: true
+                  type: object
+                  additionalProperties: true
+                updatedAt:
+                  type: string
+                  format: date-time
+    ReportSummary:
+      type: object
+      nullable: true
+      properties:
+        reportId:
+          type: string
+        reportNo:
+          type: string
+        version:
+          type: integer
+        status:
+          type: string
+          enum: [DRAFT, ISSUED, VOID]
+        issuedAt:
+          type: string
+          format: date-time
+          nullable: true
+        downloadUrl:
+          type: string
+    TaskResultResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+                confirmedPackCode:
+                  type: string
+                  nullable: true
+                reviewedAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                report:
+                  $ref: '#/components/schemas/ReportSummary'
+    CancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reasonCode:
+          type: string
+        reason:
+          type: string
+    HeartbeatRequest:
+      type: object
+      required: [robotCode, stationCode, timestamp, softwareVersion, interfaceVersion, deviceStatus]
+      properties:
+        robotCode:
+          type: string
+        stationCode:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        softwareVersion:
+          type: string
+        interfaceVersion:
+          type: string
+        currentRobotTaskNo:
+          type: string
+          nullable: true
+        deviceStatus:
+          type: string
+          enum: [IDLE, WORKING, DEGRADED, ERROR]
+        pendingUploadCount:
+          type: integer
+          minimum: 0
+    ReviewFieldInput:
+      type: object
+      required: [fieldCode, confirmedValue]
+      properties:
+        fieldCode:
+          type: string
+        confirmedValue:
+          type: string
+        modifyReason:
+          type: string
+          nullable: true
+    ReviewSubmitRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewFieldInput'
+        appearanceNote:
+          type: string
+        reviewComment:
+          type: string
+    ConfirmReviewResponseEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/DataEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                taskId:
+                  type: string
+                status:
+                  $ref: '#/components/schemas/TaskStatus'
+                reportId:
+                  type: string
+                reportNo:
+                  type: string
+                reportStatus:
+                  type: string
+                  enum: [DRAFT]

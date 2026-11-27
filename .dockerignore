@@ -1,0 +1,12 @@
+# Docker 构建上下文排除
+.git
+.env
+**/__pycache__
+**/*.pyc
+**/node_modules
+frontend/dist
+.pytest_cache
+*.md
+!backend/README.md
+backup_*.sql
+minio_*.tar.gz

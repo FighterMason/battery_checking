@@ -1,0 +1,25 @@
+# ---- 环境与密钥（.env.example 入库，实际 .env 不入库）----
+.env
+
+# ---- 运行产物 ----
+backups/
+*.db
+*.sqlite3
+
+# ---- Python ----
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+
+# ---- Node / 前端构建 ----
+node_modules/
+frontend/dist/
+
+# ---- 临时文件 ----
+*.tmp
+tpl*.pdf
+
+# ---- Claude Code 会话产物 ----
+.claude/

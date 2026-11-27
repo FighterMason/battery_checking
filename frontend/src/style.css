@@ -1,0 +1,58 @@
+/* 全局基础样式 */
+html, body, #app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+  background: #f0f2f5;
+}
+
+/* ---------- Element Plus 全局微调（统一视觉语言） ---------- */
+.el-card {
+  border-radius: 12px;
+  border-color: #edf0f5;
+}
+.el-card__header {
+  font-weight: 600;
+  color: #0f172a;
+}
+.el-button {
+  border-radius: 8px;
+}
+.el-tag {
+  border-radius: 6px;
+}
+.el-dialog {
+  border-radius: 14px;
+}
+.el-table th.el-table__cell {
+  background: #f8fafc !important;
+  color: #475569;
+  font-weight: 600;
+}
+.el-table__row {
+  cursor: default;
+}
+.el-tabs__item {
+  font-weight: 500;
+}
+.el-page-header {
+  background: #fff;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid #edf0f5;
+}
+.el-timeline-item__timestamp {
+  font-size: 12px;
+}
+
+/* 列表页筛选区卡片 */
+.filter-card {
+  margin-bottom: 14px;
+}
+.filter-card .el-card__body {
+  padding: 16px 18px 0;
+}
