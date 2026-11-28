@@ -43,4 +43,7 @@ def get_adapter() -> OcrAdapter:
     if engine == "MOCK":
         from app.domain.ocr.adapters.mock import MockOcrAdapter
         return MockOcrAdapter()
-    raise ValueError(f"未实现的 OCR 引擎: {engine}")  # PADDLE 等真实引擎按需扩展
+    if engine == "QWEN_VL":
+        from app.domain.ocr.adapters.qwen_vl import QwenVlOcrAdapter
+        return QwenVlOcrAdapter()
+    raise ValueError(f"未实现的 OCR 引擎: {engine}")  # PADDLE 等本地引擎按需扩展

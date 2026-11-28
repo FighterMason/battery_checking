@@ -31,9 +31,14 @@ class Settings(BaseSettings):
     required_shots: str = "TOP,BOTTOM,FRONT,REAR,LEFT,RIGHT,NAMEPLATE"
     max_retake_rounds: int = 3
 
-    ocr_engine: str = "MOCK"  # MOCK | PADDLE
+    ocr_engine: str = "MOCK"  # MOCK | QWEN_VL（PADDLE 预留）
     ocr_max_retry: int = 3
     ocr_timeout_seconds: int = 30
+
+    # 阿里云百炼 Qwen-VL-OCR（OCR_ENGINE=QWEN_VL 时必填 qwen_api_key，ADR-15）
+    qwen_api_key: str = ""
+    qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    qwen_vl_model: str = "qwen-vl-ocr"
 
     page_size_default: int = 20
     page_size_max: int = 100
