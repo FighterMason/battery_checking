@@ -1,0 +1,29 @@
+# ============================================================
+# 开发模式覆盖：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# 与生产编排的差异：
+# - backend 挂载本地源码 + uvicorn --reload 热重载，改代码无需重建镜像
+# - backend 直接暴露 APP_PORT，便于机器人/脚本直连联调（不经过 nginx）
+# - 前端热更新不在容器内进行：在宿主机 frontend/ 目录执行
+#     npm install && npm run dev
+#   （vite.config.ts 已将 /api 代理到 http://localhost:8000）
+# ============================================================
+
+services:
+  backend:
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --proxy-headers --forwarded-allow-ips='*'
+    volumes:
+      - app-temp:/data/temp
+      - ./backend:/srv/app        # 源码挂载（镜像内依赖已装于 site-packages，不受覆盖影响）
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    # 源码挂载后健康检查起点放宽（--reload 首次加载略慢）
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s

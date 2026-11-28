@@ -1,10 +1,24 @@
 name: battery-checking
 
+# 全服务统一日志轮转：防止 json-file 日志无限增长占满磁盘（架构 §10.5）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# 统一安全选项：容器内禁止提权
+x-security: &default-security
+  - no-new-privileges:true
+
 services:
   # ---------------- 数据库 ----------------
   postgres:
-    image: postgres:16-alpine
+    # 镜像可用 .env POSTGRES_IMAGE 覆盖（离线环境指向私有仓库）
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt: *default-security
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -13,17 +27,30 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
     ports:
-      - "${POSTGRES_PORT}:5432"
+      # 默认仅绑定回环地址（供本机调试/备份脚本使用）；如需局域网访问改 BIND_ADDR
+      - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 12
+      start_period: 10s
 
   # ---------------- 对象存储 ----------------
   minio:
-    image: minio/minio:latest
+    # MinIO 官方镜像已无法匿名拉取（Docker Hub 下架、quay.io 转认证仓库），
+    # 改为本地源码编译（docker/minio.Dockerfile，固定 RELEASE.2025-04-22 版本）；
+    # 若内网有可信 MinIO 镜像，可在 .env 用 MINIO_IMAGE 指向并 docker compose pull
+    build:
+      context: .
+      dockerfile: docker/minio.Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-}
+        APT_MIRROR: ${APT_MIRROR:-}
+    image: ${MINIO_IMAGE:-battery-checking/minio:RELEASE.2025-04-22}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt: *default-security
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -32,13 +59,14 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - "${MINIO_API_PORT}:9000"      # S3 API
-      - "${MINIO_CONSOLE_PORT}:9001"  # 管理控制台（仅内网使用）
+      - "${BIND_ADDR:-127.0.0.1}:${MINIO_API_PORT}:9000"      # S3 API（调试用途，业务走后端）
+      - "${BIND_ADDR:-127.0.0.1}:${MINIO_CONSOLE_PORT}:9001"  # 管理控制台（仅内网使用）
     healthcheck:
       test: ["CMD-SHELL", "mc ready local || curl -f http://localhost:9000/minio/health/live"]
       interval: 5s
       timeout: 5s
       retries: 12
+      start_period: 10s
 
   # 注：bucket 由后端启动时自动创建（S3Storage._ensure_bucket，幂等），
   # MinIO 新建 bucket 默认私有，无需独立初始化容器。
@@ -52,6 +80,10 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         APT_MIRROR: ${APT_MIRROR:-}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt: *default-security
+    # 给内嵌 Worker 留出完成当前任务的时间（OCR/PDF 渲染）
+    stop_grace_period: 30s
     env_file: .env
     environment:
       # Fontconfig 缓存目录（容器以非 root 运行，默认缓存路径不可写会产生告警噪音）
@@ -70,7 +102,7 @@ services:
       retries: 12
       start_period: 15s
     # 不直接对外暴露，由 frontend(nginx) 反向代理；
-    # 联调机器人直连时可取消注释：
+    # 联调机器人直连时可取消注释（开发模式见 docker-compose.dev.yml）：
     # ports:
     #   - "${APP_PORT}:8000"
 
@@ -82,12 +114,21 @@ services:
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped
+    logging: *default-logging
+    security_opt: *default-security
     environment:
       BACKEND_HOST: ${BACKEND_HOST}
       BACKEND_PORT: ${BACKEND_PORT}
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # 用 127.0.0.1 而非 localhost：nginx 仅监听 IPv4，alpine 中 localhost 优先解析 ::1 会被拒
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
     ports:
       - "${WEB_PORT}:80"
 

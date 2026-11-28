@@ -32,8 +32,10 @@ ARG PIP_INDEX_URL=""
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
 # 先装依赖，利用镜像层缓存
+# 含 [dev] 附加依赖（pytest/httpx），保证 CLAUDE.md 记载的
+# `docker compose exec backend pytest` 在容器内可用（Demo 镜像，体积代价可接受）
 COPY backend/pyproject.toml backend/README.md ./
-RUN pip install --upgrade pip && pip install .
+RUN pip install --upgrade pip && pip install ".[dev]"
 
 # 再拷贝代码
 COPY backend/ ./
@@ -45,4 +47,8 @@ USER appuser
 EXPOSE 8000
 
 # 启动：先执行数据库迁移，再启动应用（内嵌 Worker + 启动恢复扫描）
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# - exec：让 uvicorn 成为 PID 1 的子进程直接接收 SIGTERM，保证 docker stop 优雅退出
+#   （否则 sh 不转发信号，10s 后被 SIGKILL，内嵌 Worker 任务被硬杀）
+# - --proxy-headers：信任 nginx 反代的 X-Forwarded-*（真实客户端 IP/协议）；
+#   --forwarded-allow-ips='*' 仅 compose 内网可达，backend 不暴露宿主端口，风险可控
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]

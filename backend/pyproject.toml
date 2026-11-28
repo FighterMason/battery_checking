@@ -35,3 +35,6 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# 项目根入 sys.path：容器内 pip install 阶段尚无 app/ 源码（分层缓存设计），
+# 安装出的分发为空包，pytest 需从工作目录解析 app 包
+pythonpath = ["."]
