@@ -6,6 +6,7 @@ import axios, { AxiosError } from 'axios'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
 import router from '../router'
+import { uuid } from '../utils/crypto'
 
 export const api = axios.create({ baseURL: '/api/v1', timeout: 60000 })
 
@@ -49,7 +50,7 @@ export const createManualTask = (data: any) => api.post('/tasks', data).then((r)
 export const getTask = (id: string) => api.get(`/tasks/${id}`).then((r) => r.data.data)
 export const cancelTask = (id: string, reason: string) =>
   api.post(`/tasks/${id}/actions/cancel`, { reason },
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 
 // ---------- 照片 ----------
 export const listImages = (taskId: string) =>
@@ -58,7 +59,7 @@ export const uploadImage = (taskId: string, form: FormData) =>
   api.post(`/tasks/${taskId}/images`, form).then((r) => r.data.data)
 export const completeUpload = (taskId: string, body: any) =>
   api.post(`/tasks/${taskId}/actions/complete-upload`, body,
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 
 /** 授权图片 → ObjectURL（el-image 无法携带 Authorization 头） */
 export const fetchImageUrl = async (imageId: string, variant: 'original' | 'thumbnail') => {
@@ -81,17 +82,17 @@ export const reprocessOcr = (taskId: string) =>
   api.post(`/tasks/${taskId}/actions/reprocess-ocr`).then((r) => r.data.data)
 export const confirmReview = (taskId: string, body: any) =>
   api.post(`/tasks/${taskId}/actions/confirm-review`, body,
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 
 // ---------- 报告 ----------
 export const listReports = (params: any) => api.get('/reports', { params }).then((r) => r.data.data)
 export const getReport = (id: string) => api.get(`/reports/${id}`).then((r) => r.data.data)
 export const issueReport = (id: string, comment?: string) =>
   api.post(`/reports/${id}/actions/issue`, { comment },
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 export const regenerateReport = (taskId: string) =>
   api.post(`/tasks/${taskId}/report/generate`, null,
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 export const fetchReportUrl = async (reportId: string) => {
   const resp = await api.get(`/reports/${reportId}/file`, { responseType: 'blob' })
   return URL.createObjectURL(resp.data)
@@ -106,10 +107,10 @@ export const rejectReport = (reportId: string, body: any) =>
   api.post(`/reports/${reportId}/actions/reject`, body).then((r) => r.data.data)
 export const voidReport = (reportId: string, reason: string) =>
   api.post(`/reports/${reportId}/actions/void`, { reason },
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 export const reviseReport = (reportId: string, reason: string) =>
   api.post(`/reports/${reportId}/actions/revise`, { reason },
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }).then((r) => r.data.data)
+    { headers: { 'Idempotency-Key': uuid() } }).then((r) => r.data.data)
 
 // ---------- 异常中心 ----------
 export const listExceptions = (params: any) =>

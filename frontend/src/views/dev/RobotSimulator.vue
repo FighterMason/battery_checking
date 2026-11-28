@@ -103,6 +103,7 @@ import { onMounted, reactive, ref } from 'vue'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listRobots, rotateRobotToken } from '../../api'
+import { sha256Hex, uuid } from '../../utils/crypto'
 
 const SHOTS = ['TOP', 'BOTTOM', 'FRONT', 'REAR', 'LEFT', 'RIGHT', 'NAMEPLATE']
 
@@ -170,7 +171,7 @@ function pushLog(method: string, url: string, status: number, ok: boolean, data:
 
 async function createTask(forceKey?: string) {
   const data = await call('post', '/robot/tasks', {
-    headers: { 'Idempotency-Key': forceKey || crypto.randomUUID() },
+    headers: { 'Idempotency-Key': forceKey || uuid() },
     data: {
       robotTaskNo: robotTaskNo.value, robotCode: 'ROBOT-01', stationCode: 'STATION-01',
       startedAt: new Date().toISOString(), interfaceVersion: '1.0',
@@ -184,8 +185,7 @@ async function createTask(forceKey?: string) {
 
 async function sha256Of(file: File): Promise<string> {
   const buf = await file.arrayBuffer()
-  const hash = await crypto.subtle.digest('SHA-256', buf)
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(buf)
 }
 
 function onFile(shot: string, e: Event) {
@@ -223,7 +223,7 @@ async function doCompleteUpload(forceKey?: string, skipShots: string[] = []) {
     .map((s) => ({ imageId: s, shotCode: s, attemptNo: 1, sha256: '' }))
   try {
     const data = await call('post', `/robot/tasks/${taskId.value}/actions/complete-upload`, {
-      headers: { 'Idempotency-Key': forceKey || crypto.randomUUID() },
+      headers: { 'Idempotency-Key': forceKey || uuid() },
       data: { captureRound: captureRound.value, images },
     })
     const d = data.data
