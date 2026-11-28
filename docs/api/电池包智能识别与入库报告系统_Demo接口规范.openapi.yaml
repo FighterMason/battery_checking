@@ -926,6 +926,64 @@ paths:
                 $ref: '#/components/schemas/DataEnvelope'
         '422':
           $ref: '#/components/responses/Error'
+  /settings/ocr:
+    get:
+      tags: [Config]
+      summary: 获取 OCR 引擎配置（密钥仅返回掩码）
+      description: 仅 ADMIN。密钥来自环境变量，接口永不返回明文。
+      responses:
+        '200':
+          description: OCR 配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '403':
+          $ref: '#/components/responses/Error'
+  /settings/ocr/test:
+    post:
+      tags: [Config]
+      summary: OCR 测试台：上传铭牌照片试运行识别（不产生业务数据）
+      description: |
+        仅 ADMIN。直接调用当前 OCR 适配器返回识别结果与字段校验状态，
+        不创建任务、不写业务表（仅发审计事件 settings.ocr-test）。
+        apiKey/model 为单次测试临时覆盖，不持久化；长期使用请配置环境变量。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 铭牌照片（JPEG/PNG）
+                apiKey:
+                  type: string
+                  description: 可选，临时覆盖 QWEN_API_KEY（不持久化、不回显）
+                model:
+                  type: string
+                  description: 可选，临时覆盖模型名（如 qwen-vl-ocr）
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: 识别完成（status=FAILED 亦属正常返回，见 errorCode）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+        '422':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /images/{imageId}/file:
     get:
       tags: [Task]

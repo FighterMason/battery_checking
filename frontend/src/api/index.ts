@@ -129,5 +129,10 @@ export const rotateRobotToken = (robotId: string) =>
   api.post(`/settings/robots/${robotId}/actions/rotate-token`).then((r) => r.data.data)
 export const getSystemConfig = () =>
   api.get('/settings/system').then((r) => r.data.data)
+// ---------- OCR 测试台 ----------
+export const getOcrConfig = () =>
+  api.get('/settings/ocr').then((r) => r.data.data)
+export const testOcr = (form: FormData) =>
+  api.post('/settings/ocr/test', form, { timeout: 120000 }).then((r) => r.data.data)
 export const changePassword = (oldPassword: string, newPassword: string) =>
   api.post('/auth/change-password', { oldPassword, newPassword }).then((r) => r.data.data)

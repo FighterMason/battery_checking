@@ -38,6 +38,74 @@
     </el-card>
 
     <el-card style="margin-top: 12px">
+      <template #header>OCR 识别测试台</template>
+      <el-descriptions :column="4" border size="small" style="margin-bottom: 14px">
+        <el-descriptions-item label="引擎">{{ ocrConfig.engine || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="模型">{{ ocrConfig.model || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="服务地址">{{ ocrConfig.baseUrl || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="密钥">
+          <el-tag v-if="ocrConfig.apiKeyConfigured" size="small" type="success">
+            {{ ocrConfig.apiKeyMasked }}
+          </el-tag>
+          <el-tag v-else size="small" type="danger">未配置</el-tag>
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <el-alert v-if="ocrConfig.engine === 'MOCK'" type="info" :closable="false"
+                style="margin-bottom: 12px"
+                title="当前为 MOCK 引擎，返回演示数据；切换 QWEN_VL 请在 .env 配置 OCR_ENGINE 与密钥" />
+      <el-alert v-else type="warning" :closable="false" style="margin-bottom: 12px"
+                title="下方密钥/模型仅本次测试临时生效，不会被保存；长期使用请写入 .env 环境配置" />
+
+      <div class="ocr-test-form">
+        <el-upload :auto-upload="false" :limit="1" accept="image/jpeg,image/png"
+                   :on-change="(f: any) => (testFile = f.raw)" :on-remove="() => (testFile = null)"
+                   style="width: 320px">
+          <el-button>选择铭牌照片</el-button>
+          <template #tip><span class="tip">JPEG/PNG，≤{{ config.imageMaxSizeMb }}MB</span></template>
+        </el-upload>
+        <el-input v-model="testApiKey" type="password" show-password
+                  placeholder="临时密钥（留空用环境配置）" style="width: 260px" />
+        <el-input v-model="testModel" placeholder="临时模型（留空用默认）" style="width: 200px" />
+        <el-button type="primary" :loading="testing" :disabled="!testFile"
+                   @click="runTest">开始识别</el-button>
+      </div>
+
+      <template v-if="testResult">
+        <el-divider />
+        <div class="ocr-result-head">
+          <el-tag :type="testResult.status === 'SUCCEEDED' ? 'success' : 'danger'">
+            {{ testResult.status }}
+          </el-tag>
+          <span>{{ testResult.engineCode }}@{{ testResult.engineVersion }}</span>
+          <span>耗时 {{ (testResult.durationMs / 1000).toFixed(1) }}s</span>
+          <span v-if="testResult.errorMessage" class="err">
+            {{ testResult.errorCode }}：{{ testResult.errorMessage }}
+          </span>
+        </div>
+        <el-table :data="testResult.fields" size="small" style="margin-top: 10px">
+          <el-table-column prop="fieldName" label="字段" width="120" />
+          <el-table-column prop="rawValue" label="识别值" min-width="220" show-overflow-tooltip />
+          <el-table-column label="校验" width="90">
+            <template #default="{ row }">
+              <el-tag size="small" :type="validTagType(row.validationStatus)">
+                {{ row.validationStatus }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="validationMessage" label="校验说明" min-width="200">
+            <template #default="{ row }">{{ row.validationMessage || '—' }}</template>
+          </el-table-column>
+        </el-table>
+        <el-collapse style="margin-top: 10px">
+          <el-collapse-item title="模型原始输出（rawText 留痕）" name="raw">
+            <pre class="raw-text">{{ testResult.rawText || '（无）' }}</pre>
+          </el-collapse-item>
+        </el-collapse>
+      </template>
+    </el-card>
+
+    <el-card style="margin-top: 12px">
       <template #header>系统参数（只读，来自环境配置）</template>
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="照片上限">{{ config.imageMaxSizeMb }} MB</el-descriptions-item>
@@ -80,7 +148,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  createRobot, getSystemConfig, listRobots, rotateRobotToken,
+  createRobot, getOcrConfig, getSystemConfig, listRobots, rotateRobotToken, testOcr,
 } from '../../api'
 
 const robots = ref<any[]>([])
@@ -91,11 +159,43 @@ const tokenVisible = ref(false)
 const newToken = ref('')
 const form = reactive({ robotCode: '', name: '', stationCode: 'STATION-01' })
 
+// ---------- OCR 测试台 ----------
+const ocrConfig = ref<any>({})
+const testFile = ref<File | null>(null)
+const testApiKey = ref('')
+const testModel = ref('')
+const testing = ref(false)
+const testResult = ref<any>(null)
+
+function validTagType(status: string) {
+  if (status === 'VALID') return 'success'
+  if (status === 'WARNING') return 'warning'
+  return 'danger'
+}
+
+async function runTest() {
+  if (!testFile.value || testing.value) return
+  testing.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', testFile.value)
+    if (testApiKey.value.trim()) fd.append('apiKey', testApiKey.value.trim())
+    if (testModel.value.trim()) fd.append('model', testModel.value.trim())
+    testResult.value = await testOcr(fd)
+    ElMessage.success('识别完成')
+  } catch {
+    /* 错误提示由拦截器统一弹出 */
+  } finally {
+    testing.value = false
+  }
+}
+
 async function load() {
   loading.value = true
   try {
     robots.value = await listRobots()
     config.value = await getSystemConfig()
+    ocrConfig.value = await getOcrConfig()
   } finally {
     loading.value = false
   }
@@ -125,3 +225,14 @@ async function copyToken() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.ocr-test-form { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ocr-test-form .tip { margin-left: 8px; color: #94a3b8; font-size: 12px; }
+.ocr-result-head { display: flex; align-items: center; gap: 14px;
+  color: #475569; font-size: 13px; }
+.ocr-result-head .err { color: #dc2626; }
+.raw-text { margin: 0; padding: 10px; background: #f8fafc; border-radius: 6px;
+  font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-all;
+  max-height: 260px; overflow: auto; }
+</style>
