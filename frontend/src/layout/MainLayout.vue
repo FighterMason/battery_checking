@@ -8,7 +8,7 @@
           <path d="M22 17 L16 26 h6 L20 33 L28 23 h-6 L24 17 Z" fill="#38bdf8"/>
         </svg>
         <div>
-          <div class="logo-title">电池包入库报告系统</div>
+          <div class="logo-title">退役电池入库报告系统</div>
           <div class="logo-sub">Inspection &amp; Reporting</div>
         </div>
       </div>
